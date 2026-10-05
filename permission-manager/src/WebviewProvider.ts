@@ -40,12 +40,12 @@ export class WebviewProvider implements vscode.WebviewViewProvider {
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'unsafe-inline';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src http://127.0.0.1:47821; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'unsafe-inline';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${style}">
 </head>
 <body>
-  <div id="offline" class="offline" hidden>다른 VSCode 창이 이미 요청을 받고 있어요. 그 창의 사이드바를 확인하세요.</div>
+  <div id="offline" class="offline" hidden>다른 창과 실시간 연동 중입니다 (127.0.0.1:47821)</div>
   <div class="toolbar">
     <button id="allowAll" class="btn primary">모두 허용</button>
     <button id="denyAll" class="btn danger">모두 거부</button>
@@ -58,36 +58,61 @@ export class WebviewProvider implements vscode.WebviewViewProvider {
 
   <script>
 const vscode = acquireVsCodeApi();
+const API_BASE = 'http://127.0.0.1:47821';
 let requests = [];
 const selected = new Set();
 const $ = (id) => document.getElementById(id);
 
-function decide(ids, decision) {
-  console.log('🔴 decide() called with:', ids, decision);
-  if (ids.length === 0) {
-    console.log('⚠️ ids is empty, returning');
-    return;
-  }
-  ids.forEach((id) => selected.delete(id));
-  console.log('📤 Sending postMessage:', { type: 'decide', ids, decision });
-  vscode.postMessage({ type: 'decide', ids, decision });
+async function decide(ids, decision) {
+  const targetIds = (ids || []).map(String);
+  if (targetIds.length === 0) return;
+  targetIds.forEach((id) => selected.delete(id));
+  // Optimistically remove decided items from UI immediately
+  requests = requests.filter((r) => !targetIds.includes(String(r.id)));
+  render();
+
+  vscode.postMessage({ type: 'decide', ids: targetIds, decision });
+  try {
+    const res = await fetch(API_BASE + '/decide', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Permission-Manager': '1' },
+      body: JSON.stringify({ ids: targetIds, decision }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.requests)) {
+        requests = data.requests;
+        render();
+      }
+    }
+  } catch {}
+}
+
+async function pollList() {
+  try {
+    const res = await fetch(API_BASE + '/list');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.requests)) {
+        requests = data.requests;
+        $('offline').hidden = true;
+        render();
+      }
+    }
+  } catch {}
 }
 
 try {
   const allowAll = $('allowAll');
-  console.log('✅ allowAll button found:', !!allowAll);
   if (allowAll) {
     allowAll.addEventListener('click', () => {
-      console.log('🖱️ allowAll clicked, requests:', requests.map(r => r.id));
       decide(requests.map((r) => r.id), 'allow');
     });
   }
 
   const denyAll = $('denyAll');
-  console.log('✅ denyAll button found:', !!denyAll);
   if (denyAll) {
     denyAll.addEventListener('click', () => {
-      console.log('🖱️ denyAll clicked, requests:', requests.map(r => r.id));
       decide(requests.map((r) => r.id), 'deny');
     });
   }
@@ -95,7 +120,6 @@ try {
   const allowSelected = $('allowSelected');
   if (allowSelected) {
     allowSelected.addEventListener('click', () => {
-      console.log('🖱️ allowSelected clicked, selected:', [...selected]);
       decide([...selected], 'allow');
     });
   }
@@ -103,7 +127,6 @@ try {
   const denySelected = $('denySelected');
   if (denySelected) {
     denySelected.addEventListener('click', () => {
-      console.log('🖱️ denySelected clicked, selected:', [...selected]);
       decide([...selected], 'deny');
     });
   }
@@ -123,7 +146,7 @@ function render() {
   list.replaceChildren();
 
   for (const id of [...selected]) {
-    if (!requests.some((r) => r.id === id)) selected.delete(id);
+    if (!requests.some((r) => String(r.id) === String(id))) selected.delete(id);
   }
 
   $('allowAll').disabled = $('denyAll').disabled = requests.length === 0;
@@ -164,12 +187,18 @@ function render() {
 window.addEventListener('message', (event) => {
   const msg = event.data;
   if (msg?.type !== 'requests') return;
-  requests = msg.requests || [];
-  $('offline').hidden = msg.listening;
-  render();
+  if (msg.listening || (Array.isArray(msg.requests) && msg.requests.length > 0)) {
+    requests = msg.requests || [];
+    $('offline').hidden = true;
+    render();
+  } else {
+    pollList();
+  }
 });
 
 vscode.postMessage({ type: 'ready' });
+pollList();
+setInterval(pollList, 1200);
   </script>
 </body>
 </html>`;
