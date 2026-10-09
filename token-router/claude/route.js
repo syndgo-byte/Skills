@@ -105,10 +105,10 @@ function askFreeClassifier(task, allowed, timeoutMs = 6000) {
 }
 
 // Effort is the second lever after the model: lower effort on a stronger model often beats a
-// weaker model at high effort. Haiku 4.5 has no effort setting.
+// weaker model at high effort. Haiku 5.5 supports effort settings.
 function effortFor(route, scores, task) {
   const big = task.length > 600;
-  if (route === 'haiku') return null;
+  if (route === 'haiku') return big ? 'low' : null;
   if (route === 'sonnet') return big || scores.sonnet >= 6 ? 'high' : 'medium';
   if (route === 'opus') return big || scores.opus >= 8 ? 'high' : 'medium';
   if (route === 'fable') return 'medium';
