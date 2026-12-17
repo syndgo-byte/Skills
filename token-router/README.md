@@ -1,12 +1,12 @@
 # token-router
 
-> 마지막 업데이트: 2026년 12월 17일 10:31
+> 마지막 업데이트: 2026년 12월 17일 10:34
 
 > **Claude Code · Antigravity · Codex** 에서 **긴 대화를 자동으로 끊고 정리해서 다음 세션으로 넘기는** 통합 토큰 관리 시스템
 
 대화가 길어지면 토큰이 빠르게 줄어듭니다. token-router는 대화 맥락이 커지면:
 - **80k**: 경고만 띄움 (계속 작업 가능)
-- **200k**: 정리 후 handoff 파일 작성 → 자동 압축 후 그대로 이어감
+- **200k**: Claude Code 자동 압축 (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000`) — 요약을 handoff 양식(목표·결정·한 일·미완료·다음 단계)으로 만들게 지시. MD 파일 작성에 토큰을 따로 쓰지 않음
 - **모델 자동 선택**: 작업 난도에 맞는 최적 모델 추천
 
 ---
@@ -99,11 +99,8 @@ cp -r dist "$USERPROFILE/.vscode/extensions/token-router-indicator/"
 Claude: ⚠ 경고 (작업은 계속)
 ↓
 ↓ (맥락 200k 도달)
-Claude: 📝 "인수인계 작성 중..."
-Claude: (백업 + handoff 파일 작성)
-↓ (자동 압축)
-Claude: ▶ "압축 완료, 이어서 진행합니다"
-Claude: (handoff 읽고 자동으로 이어감)
+Claude Code: 자동 압축 (PreCompact 훅이 handoff 양식 요약을 지시)
+Claude: (요약을 보고 그대로 이어감)
 ↓
 사용자: "그 다음은..."
 ```
@@ -113,8 +110,9 @@ Claude: (handoff 읽고 자동으로 이어감)
 | 단계 | 맥락 크기 | 무엇이 일어나는가 |
 |---|---|---|
 | **경고** | 80k 초과 | ⚠ Windows 풍선·소리 알림. 작업은 계속 |
-| **강제 작성** | 200k 초과 | 📝 Claude가 하던 작업만 마무리 → 파일 백업 → handoff 작성 |
-| **자동 압축** | 자동 | ▶ 입력 잠금 없이 자동 압축 → handoff 자동 읽고 진행 |
+| **자동 압축** | 200k | Claude Code 기본 압축 + `handoff.js precompact`가 요약 양식 지시 |
+| **파일 작성** | 요청 시 | "handoff 해줘" → handoff-mmdd-hhmm.md 작성 (새 세션으로 옮길 때) |
+| **강제 작성** | 기본 꺼짐 | `handoff.js --force on` 이면 예전처럼 200k에서 도구를 막고 파일 작성 |
 
 **핵심:**
 - 새 대화를 열 필요 없음 (같은 대화에서 계속)
@@ -299,7 +297,10 @@ cat ../data/signal-weights-history.json
 # 경고 기준 변경 (기본 80k)
 node claude/handoff.js --threshold 60000
 
-# 강제 작성 기준 변경 (기본 200k)
+# 200k 강제 handoff 파일 작성 켜기/끄기 (기본 꺼짐)
+node claude/handoff.js --force on
+
+# 강제 작성 기준 변경 (기본 200k, --force on일 때만)
 node claude/handoff.js --loop 150000
 
 # 가장 최근 대화의 크기 확인

@@ -140,6 +140,9 @@ function toast(title, text) {
 // the SessionStart hook hands Claude the file and it goes on.
 const slash = (p) => String(p || '').trim().startsWith('/');
 const forceLimit = () => state.load().loopTokens || DEFAULT_LOOP;
+// Forced handoff is opt-in: by default Claude Code's own auto-compact (CLAUDE_CODE_AUTO_COMPACT_WINDOW) fires
+// at the limit and the PreCompact hook below shapes its summary like a handoff, so no tokens are spent writing MD.
+const forced = () => state.load().forceHandoff === true;
 const snapshotCmd = (project) => `node "${path.join(__dirname, 'snapshot.js').replace(/\\/g, '/')}" "${project}"`;
 
 // What Claude must do to hand off; `then` says what happens after the file is written.
@@ -163,7 +166,7 @@ function hook() {
   const r = check(file);
   if (r.error || !r.context) return;
   const k = Math.round(r.context / 1000);
-  if (r.context >= forceLimit()) {
+  if (forced() && r.context >= forceLimit()) {
     if (sess.handoffForced) return; // already told; the loop guard repeats it if needed
     sess.handoffForced = true;
     saveSession(key, sess);
@@ -183,7 +186,8 @@ function hook() {
   toast('token-router: 대화가 길어졌습니다', `맥락 약 ${k}k 토큰 (경고 ${Math.round(r.threshold / 1000)}k)`);
   console.log(JSON.stringify({
     systemMessage: `⚠ [token-router] 대화 맥락 약 ${k}k 토큰 (경고 기준 ${Math.round(r.threshold / 1000)}k). 질문마다 이 전체를 다시 읽습니다.`
-      + ` ${Math.round(forceLimit() / 1000)}k에서 자동으로 인수인계합니다. 지금 넘기려면 "handoff 해줘".`,
+      + (forced() ? ` ${Math.round(forceLimit() / 1000)}k에서 자동으로 인수인계합니다.` : ' 한도에서 자동 압축(인수인계 양식 요약)됩니다.')
+      + ' 지금 파일로 넘기려면 "handoff 해줘".',
   }));
 }
 
@@ -211,6 +215,7 @@ function guard() {
     }));
     return;
   }
+  if (!forced()) return;
   const context = lastContext(file);
   if (!context || context < forceLimit()) return;
   const sess = loadSession(key);
@@ -308,6 +313,20 @@ function afterCompact(input) {
   }));
 }
 
+// PreCompact: stdout becomes the compaction summary instructions, so the built-in summary keeps
+// what a handoff file would hold. Costs nothing extra: the compaction runs anyway.
+const COMPACT_INSTRUCTIONS = '요약을 token-router handoff 양식으로 작성하라: '
+  + '1) 목표 — 사용자가 이 세션에서 원하는 것(사용자 말 그대로 핵심 인용). '
+  + '2) 결정·제약 — 사용자가 확정한 방침과 금지 사항. '
+  + '3) 한 일 — 바꾼 파일 경로와 핵심 변경, 커밋·푸시 여부. '
+  + '4) 미완료·주의 — 반쯤 된 변경, 깨진 테스트, 실행 중인 프로세스, 백업 경로. '
+  + '5) 다음 단계 — 처리 못 한 사용자 요청을 맨 위에, 바로 실행할 수 있게 구체적으로.';
+function precompact() {
+  const input = readStdin();
+  state.log({ type: 'precompact', trigger: input.trigger || '' });
+  process.stdout.write(COMPACT_INSTRUCTIONS);
+}
+
 // Move a picked-up handoff out of the project root so it is not offered again.
 function used(name) {
   const n = String(name || '');
@@ -327,6 +346,13 @@ function main() {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'hook') return hook();
   if (cmd === 'guard') return guard();
+  if (cmd === 'precompact') return precompact();
+  if (cmd === '--force') {
+    const st = state.load();
+    st.forceHandoff = arg === 'on';
+    state.save(st);
+    return console.log(`한도에서 handoff 파일 강제 작성: ${st.forceHandoff ? '켜짐' : '꺼짐 (자동 압축이 대신함)'}`);
+  }
   if (cmd === 'start') return start();
   if (cmd === 'used') return used(arg);
   if (cmd === '--toast') {
@@ -365,7 +391,7 @@ function main() {
     return console.log(`새 세션 권장 기준: ${n} 토큰`);
   }
   if (cmd === 'check') return console.log(JSON.stringify(check(arg || latestTranscript())));
-  console.error('usage: node handoff.js check [transcript.jsonl] | hook | guard | start | used <file> | name | --threshold <tokens> | --loop <tokens>');
+  console.error('usage: node handoff.js check [transcript.jsonl] | hook | guard | precompact | start | used <file> | name | --threshold <tokens> | --loop <tokens> | --force on|off');
   process.exit(2);
 }
 
