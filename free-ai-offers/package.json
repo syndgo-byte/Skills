@@ -2,7 +2,7 @@
   "name": "free-ai-offers",
   "displayName": "Free AI Offers",
   "description": "Track free AI/LLM offers and their deadlines (OpenRouter, Vercel AI Gateway, vendor changelogs, news, YouTube) in a VS Code sidebar, with a usage guide per offer. Uses no Claude tokens.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "local",
   "license": "MIT",
   "private": true,

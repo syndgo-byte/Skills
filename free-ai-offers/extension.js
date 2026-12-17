@@ -176,6 +176,8 @@ class FreeAIProvider {
     section('가입 체험 크레딧', 'gift', d.trial.map((p) => this.providerItem(p)), '가입 시 1회 지급');
     section('주기적으로 충전되는 무료', 'history', d.renewable.map((p) => this.providerItem(p)), '일/월 단위 충전');
     section('상시 무료 API', 'infinity', d.permanent.map((p) => this.providerItem(p)), '무료 등급', false);
+    // Kept apart and collapsed: a long reference list, not tracked for "new" badges.
+    section('OmniRoute 무료 목록', 'library', (d.omni || []).map((p) => this.providerItem(p)), '근거 링크 달린 큐레이션', false);
     section('OpenRouter 상시 무료 모델', 'server', otherModels.map((m) => this.modelItem(m)), '', false);
     section('개발자 커뮤니티 소식', 'comment-discussion', d.news.map((n) => this.newsItem(n)), 'Hacker News 30일', false);
     const info = new vscode.TreeItem(`${new Date(d.fetchedAt).toLocaleString()} 기준`);

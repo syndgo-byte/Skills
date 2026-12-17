@@ -117,6 +117,41 @@ async function directory() {
   };
 }
 
+// ---------- OmniRoute's hand-curated free catalog (MIT), read as text — never executed ----------
+const OMNI_URL = 'https://raw.githubusercontent.com/cheaper-inference/OmniRoute/main/open-sse/config/freeModelCatalog.data.ts';
+const OMNI_PAGE = 'https://github.com/cheaper-inference/OmniRoute/blob/main/open-sse/config/freeModelCatalog.data.ts';
+const OMNI_GROUP = { 'recurring-uncapped': 'permanent', keyless: 'permanent', 'recurring-daily': 'renewable',
+  'recurring-monthly': 'renewable', 'recurring-credit': 'renewable', 'one-time-initial': 'trial' };
+
+function parseOmni(text) {
+  const byKey = new Map();
+  const field = (row, k) => (row.match(new RegExp(`\\b${k}:\\s*"([^"]{1,120})"`)) || [])[1];
+  for (const row of text.split('\n')) {
+    if (!/^\s*\{\s*provider:/.test(row)) continue;
+    const provider = field(row, 'provider');
+    const group = OMNI_GROUP[field(row, 'freeType')]; // unknown types and `discontinued` are skipped
+    if (!provider || !group) continue;
+    const key = `${group}:${provider}`;
+    const e = byKey.get(key) || { group, provider, models: [] };
+    e.models.push(field(row, 'displayName') || field(row, 'modelId'));
+    byKey.set(key, e);
+  }
+  return [...byKey.values()];
+}
+
+async function omniRoute(known) {
+  const out = { permanent: [], renewable: [], trial: [] };
+  for (const e of parseOmni(await get(OMNI_URL, false))) {
+    if (known.has(e.provider.toLowerCase())) continue; // Free-LLM list already covers it
+    out[e.group].push({
+      kind: 'provider', group: e.group, id: `omni:${e.group}:${e.provider}`, name: e.provider, url: OMNI_PAGE,
+      card: '', detail: `무료 모델 ${e.models.length}개 · OmniRoute 목록`, models: e.models.slice(0, 3).join(', '),
+      note: '', amount: '', expiry: '',
+    });
+  }
+  return out;
+}
+
 // ---------- Hacker News: fresh announcements ----------
 
 async function news(days) {
@@ -468,13 +503,15 @@ async function collect(extraFeeds) {
     safe(vendorFeeds(60, extraFeeds), '공식 변경 기록', []),
   ]);
   // Models released in the last three weeks: their promos often appear only in news and videos.
+  const known = new Set([...dir.permanent, ...dir.renewable, ...dir.trial].map((x) => x.name.toLowerCase()));
+  const omni = await safe(omniRoute(known), 'OmniRoute 목록', { permanent: [], renewable: [], trial: [] });
   const names = modelNames(vercelRaw, openRouterRaw, 21);
   const [promos, videos] = await Promise.all([
     safe(promoNews(14, names), 'Google 뉴스', []),
     safe(youtubePromos(names, 14), 'YouTube', []),
   ]);
-  return { models: [...orModels, ...vcModels], ...dir, news: hn, promos: [...feeds.slice(0, 20), ...promos, ...videos.slice(0, 15)], // caps: feeds/videos had no limit and piled up
+  return { models: [...orModels, ...vcModels], ...dir, omni: [...omni.permanent, ...omni.renewable, ...omni.trial], news: hn, promos: [...feeds.slice(0, 20), ...promos, ...videos.slice(0, 15)], // caps: feeds/videos had no limit and piled up
     watched: names, errors, fetchedAt: Date.now() };
 }
 
-module.exports = { collect, readLink, deadlineIn, daysUntil, DIRECTORY_PAGE };
+module.exports = { collect, readLink, deadlineIn, daysUntil, DIRECTORY_PAGE, parseOmni };
