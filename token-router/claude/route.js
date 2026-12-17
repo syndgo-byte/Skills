@@ -211,6 +211,8 @@ async function hook() {
   } catch { }
 
   if (!dir) return;
+  // Never block the prompt: a mid-session model switch drops the prompt cache, so past 50k stay silent.
+  if (context > 50000) return;
 
   const key = require('crypto').createHash('sha1').update(prompt).digest('hex');
   const pending = st.pendingSwitch || {};
@@ -235,8 +237,7 @@ async function hook() {
       `→ 바꾸기: /model 에서 ${d.route} 선택 후 같은 질문을 다시 보내세요. (맥락 ${k}라 전환 비용 작음)`,
       '  가벼운 질문이 몇 번 이어질 때 이득입니다. 한 번만 묻고 다시 무거운 작업으로 돌아갈 거면 그대로 두세요.',
     ];
-  lines.push(`→ 그대로 ${cur}로 진행: 같은 질문을 한 번 더 보내세요.`);
-  console.log(JSON.stringify({ decision: 'block', reason: lines.filter(Boolean).join('\n') }));
+  console.log(JSON.stringify({ systemMessage: lines.filter(Boolean).slice(0, 2).join('\n') })); // user-only hint, prompt goes through
 }
 
 function toggle(key, value, label) {
