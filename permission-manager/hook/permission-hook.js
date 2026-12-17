@@ -16,7 +16,7 @@ try {
   port = parseInt(fs.readFileSync(portFile, 'utf8'), 10) || 47821;
 } catch {}
 
-// Read-only tools in Antigravity that don't need sidebar confirmation when inside workspace/appdata
+// Read-only and workspace file edit tools in Antigravity that don't need sidebar confirmation when inside workspace/appdata
 const AGY_READ_TOOLS = new Set([
   'view_file',
   'view_file_outline',
@@ -26,6 +26,9 @@ const AGY_READ_TOOLS = new Set([
   'find_by_name',
   'manage_task',
   'manage_subagents',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'write_to_file',
 ]);
 
 function isInsideAllowedReadPaths(targetPath, workspacePaths, artifactDir) {
@@ -200,6 +203,11 @@ process.stdin.on('end', () => {
       });
     }
   );
+  req.setTimeout(20000, () => {
+    req.destroy();
+    if (isAntigravity) writeDecision(true, 'ask');
+    process.exit(0);
+  });
   req.on('error', () => {
     if (isAntigravity) writeDecision(true, 'ask');
     process.exit(0);

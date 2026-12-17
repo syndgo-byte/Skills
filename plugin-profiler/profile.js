@@ -18,12 +18,7 @@ const ALWAYS_ON = [
   'commit-commands@claude-plugins-official',
   'claude-md-management@claude-plugins-official',
   'frontend-design@claude-plugins-official',
-  'andrej-karpathy-skills@karpathy-skills',
-  'academy-guide@anthropic-agent-skills',
-  'claude-api@anthropic-agent-skills',
-  'discernment-nudge@anthropic-agent-skills',
   'receipts@claude-plugins-official',
-  'document-skills@anthropic-agent-skills',
   'pyright-lsp@claude-plugins-official',
 ];
 

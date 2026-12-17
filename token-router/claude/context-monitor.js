@@ -78,6 +78,12 @@ function getLatestTranscript() {
 }
 
 function measure() {
+  // Status line stdin already carries the live usage (same field claude-hud reads, MIT): skip the transcript scan.
+  const cw = INPUT && INPUT.context_window && INPUT.context_window.current_usage;
+  if (cw) {
+    const context = (cw.input_tokens || 0) + (cw.cache_read_input_tokens || 0) + (cw.cache_creation_input_tokens || 0);
+    return { context, turns: null, model: INPUT.model && (INPUT.model.id || INPUT.model.display_name) || null, file: TRANSCRIPT };
+  }
   const file = TRANSCRIPT || getLatestTranscript();
   if (!file) return null;
 
@@ -172,6 +178,9 @@ function outputResult(status) {
     console.log('\n' + '═'.repeat(width));
     console.log(' '.repeat(padding) + msg);
     console.log('═'.repeat(width) + '\n');
+  } else if (process.argv.includes('--banner')) {
+    const filled = Math.min(10, Math.round(thresholdPercent / 10));
+    console.log(`${emoji} ${status.contextFormatted || context} ${'█'.repeat(filled)}${'░'.repeat(10 - filled)} ${thresholdPercent}% / ${loopThresholdPercent}%`);
   } else if (process.argv.includes('--verbose')) {
     console.log(JSON.stringify(status, null, 2));
   }

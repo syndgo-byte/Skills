@@ -476,6 +476,8 @@ function activate(context) {
 
   const run = async (force, notify) => {
     const added = await provider.refresh(force);
+    // Background runs only badge the sidebar; a popup comes only from a manual refresh.
+    view.badge = added.length ? { value: added.length, tooltip: `새 무료 AI 혜택 ${added.length}개` } : undefined;
     if (!notify || !added.length) return;
     const names = added.slice(0, 4).map((x) => x.name).join(', ');
     const pick = await vscode.window.showInformationMessage(
@@ -559,8 +561,8 @@ function activate(context) {
   })();
 
   // Cached data shows at once; a fresh fetch runs when older than 6 hours, then every 6 hours.
-  setTimeout(() => run(false, true), 8000);
-  const timer = setInterval(() => run(true, true), TTL_MS);
+  setTimeout(() => run(false, false), 8000);
+  const timer = setInterval(() => run(true, false), TTL_MS);
   context.subscriptions.push(view, { dispose: () => clearInterval(timer) });
   if (provider.data) setTimeout(() => provider.afterLoad(), 3000);
 }

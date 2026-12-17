@@ -1,5 +1,7 @@
 # plugin-profiler
 
+> 마지막 업데이트: 2026년 12월 17일 10:15
+
 Claude Code `SessionStart` 훅. 세션이 열릴 때마다, 그 프로젝트 폴더에서 실제로 어떤 플러그인을 썼는지(로컬 대화 기록)와
 프로젝트 종류(파일 확장자)를 보고 `~/.claude/settings.json`의 `enabledPlugins`를 자동으로 맞춥니다.
 **LLM 호출 없음** — 전부 로컬 텍스트 매칭/카운팅.

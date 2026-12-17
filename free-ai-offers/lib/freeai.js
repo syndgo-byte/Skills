@@ -473,7 +473,7 @@ async function collect(extraFeeds) {
     safe(promoNews(14, names), 'Google 뉴스', []),
     safe(youtubePromos(names, 14), 'YouTube', []),
   ]);
-  return { models: [...orModels, ...vcModels], ...dir, news: hn, promos: [...feeds, ...promos, ...videos],
+  return { models: [...orModels, ...vcModels], ...dir, news: hn, promos: [...feeds.slice(0, 20), ...promos, ...videos.slice(0, 15)], // caps: feeds/videos had no limit and piled up
     watched: names, errors, fetchedAt: Date.now() };
 }
 
